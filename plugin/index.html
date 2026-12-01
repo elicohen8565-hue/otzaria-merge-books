@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>מיזוג ספרים</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <svg class="topbar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M5 4.5h4.5v15H5z"/><path d="M9.5 6.5H14v13H9.5z"/><path d="M14.4 7.2l3.9-1 3.2 12.6-3.9 1z"/>
+      </svg>
+      <h1>מיזוג ספרים</h1>
+      <span class="subtitle">קבצים באותו שם מתמזגים לספר אחד עם גרסאות</span>
+    </header>
+
+    <main class="app-content">
+      <div class="content-inner">
+        <div class="notice notice-error" id="permNotice" hidden></div>
+
+        <section class="card" aria-labelledby="foldersTitle">
+          <div class="card-head">
+            <span class="step" aria-hidden="true">1</span>
+            <h2 class="card-title" id="foldersTitle">התיקיות של הספרים האישיים</h2>
+          </div>
+          <p class="muted">בחר את התיקיות שהוספת לאוצריא ב<b>הגדרות ← ספרייה ← ספרים אישיים</b>. התוסף לא מוחק ולא מזיז אף ספר. לכל היותר הוא משנה שמות של קבצים, וכל שינוי כזה נרשם ומתבטל ב"בטל מיזוג".</p>
+          <ul class="folder-list" id="folderList"></ul>
+          <p class="empty" id="folderEmpty">עוד לא נבחרה תיקייה.</p>
+          <button class="btn btn-secondary" id="addFolderBtn" type="button" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            הוסף תיקייה
+          </button>
+        </section>
+
+        <section class="card" aria-labelledby="mergeTitle">
+          <div class="card-head">
+            <span class="step" aria-hidden="true">2</span>
+            <h2 class="card-title" id="mergeTitle">מיזוג</h2>
+          </div>
+          <p class="muted">"בדוק" מציג מה עומד להתמזג, בלי לשנות דבר. "מזג עכשיו" מבצע את המיזוג. אחרי שמוסיפים או משנים קבצים בתיקייה, לוחצים שוב "מזג עכשיו".</p>
+          <div class="actions">
+            <button class="btn btn-secondary" id="scanBtn" type="button" disabled>בדוק</button>
+            <button class="btn btn-primary" id="mergeBtn" type="button" disabled>מזג עכשיו</button>
+            <span class="actions-spacer"></span>
+            <button class="btn btn-text btn-danger-text" id="undoBtn" type="button" hidden>בטל מיזוג</button>
+          </div>
+          <div class="result" id="result" aria-live="polite"></div>
+          <div id="preview"></div>
+        </section>
+
+        <section class="card" aria-labelledby="namingTitle">
+          <h2 class="card-title" id="namingTitle">שמות הקבצים</h2>
+          <fieldset class="setting">
+            <legend class="visually-hidden">שמות הקבצים</legend>
+            <label class="choice">
+              <input type="radio" name="naming" id="namingClean">
+              <span class="choice-text">
+                <span class="choice-title">שם הספר לכל הגרסאות (מומלץ)</span>
+                <span class="choice-desc">כל PDF של ספר שיש לו ספר טקסט באוצריא מקבל את שם הספר, ולכן לכל הגרסאות יוצגו המפרשים והקישורים. כשיש כמה גרסאות באותה תיקייה, הן נבדלות ברווחים לפני הסיומת. בספר אישי, הקובץ הראשי מקבל את שם הספר. שם המהדורה נשמר ברשימת הגרסאות.</span>
+              </span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="naming" id="namingFirst">
+              <span class="choice-text">
+                <span class="choice-title">שם הספר רק לגרסה הראשונה</span>
+                <span class="choice-desc">רק ה-PDF הראשון בסדר הגרסאות (ובספר אישי, הקובץ הראשי) מקבל את שם הספר ואת המפרשים. לשאר הגרסאות נשאר השם עם הסוגריים, ולכן אין שני קבצים שנראים כמעט אותו דבר.</span>
+              </span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="naming" id="namingBrackets">
+              <span class="choice-text">
+                <span class="choice-title">שמות הקבצים לא משתנים</span>
+                <span class="choice-desc">שם הגרסה נשאר בסוגריים מרובעות. ל-PDF לא יוצגו המפרשים והקישורים של ספר הטקסט.</span>
+              </span>
+            </label>
+          </fieldset>
+        </section>
+
+        <section class="card" aria-labelledby="rootFilesTitle">
+          <h2 class="card-title" id="rootFilesTitle">קבצים בתיקייה הראשית</h2>
+          <label class="choice">
+            <input type="checkbox" id="rootFilesHide">
+            <span class="choice-text">
+              <span class="choice-title">להסתיר מאוצריא קבצים שיושבים ישר בתיקייה הראשית</span>
+              <span class="choice-desc">קובץ שיושב ישר בתיקייה הראשית, ולא בתיקייה של קטגוריה (למשל רשימה או קובץ זמני), יוצר בעמוד הבית של אוצריא תיקייה נוספת בשם "ספרים אישיים". כשהאפשרות מסומנת, בכל "מזג עכשיו" התוסף מוסיף לשם של קבצים כאלה נקודה בהתחלה, ואוצריא מדלגת עליהם. הקבצים נשארים במקומם, ו"בטל מיזוג" מחזיר את השמות.</span>
+            </span>
+          </label>
+        </section>
+
+        <section class="card" aria-labelledby="orderTitle">
+          <h2 class="card-title" id="orderTitle">סדר קדימות בין ההוצאות</h2>
+          <p class="muted">שורה לכל הוצאה, מהראשונה לאחרונה. הוצאה שלא ברשימה באה אחרי כולן. אפשר להוסיף כינויים באותה שורה, מופרדים בפסיקים. הסדר קובע איזו גרסה היא ברירת המחדל, ואיזו נפתחת בלחצן "פתח מהדורה מקבילה".</p>
+          <textarea class="order-input selectable" id="orderInput" rows="8" dir="rtl" spellcheck="false" aria-label="סדר קדימות ההוצאות"></textarea>
+          <div class="actions">
+            <button class="btn btn-secondary" id="orderSaveBtn" type="button">שמור סדר</button>
+            <button class="btn btn-text" id="orderResetBtn" type="button">שחזר ברירת מחדל</button>
+          </div>
+          <p class="muted note" id="orderNote" role="status"></p>
+        </section>
+
+        <section class="card" aria-labelledby="uninstallTitle">
+          <h2 class="card-title" id="uninstallTitle">הסרת התוסף</h2>
+          <p class="muted">כשמוחקים תוסף, אוצריא מוחקת את כל הנתונים שלו ולא נותנת לו לעשות שום דבר לפני כן. לכן, לפני שמוחקים את "מיזוג ספרים", לוחצים כאן: כל קובץ חוזר לשמו המקורי, וקובץ הגרסאות של התוסף נמחק. אחר כך מוחקים את התוסף במסך "כלים", בתפריט של "מיזוג ספרים" ← "מחק תוסף".</p>
+          <p class="muted">אם התוסף נמחק בלי זה, שום דבר לא הולך לאיבוד: המיזוג ממשיך לעבוד, והשמות המקוריים שמורים בקובץ הגרסאות. מתקינים את התוסף שוב, בוחרים את אותה תיקייה ולוחצים "בטל מיזוג".</p>
+          <div class="actions">
+            <button class="btn btn-secondary" id="uninstallBtn" type="button" disabled>החזר הכול לפני הסרה</button>
+          </div>
+          <p class="muted note" id="uninstallNote" role="status"></p>
+        </section>
+
+        <details class="card help">
+          <summary>איך זה עובד</summary>
+          <ul>
+            <li>התוסף מחפש בתיקיות שבחרת קבצים עם אותו שם שנמצאים באותה תיקייה.</li>
+            <li>מה שכתוב בסוגריים מרובעות הוא שם הגרסה. למשל <span class="example">שבת [וילנא]</span> ו<span class="example">שבת [עוז והדר]</span> הם הספר "שבת" בשתי גרסאות.</li>
+            <li>אם לאוצריא יש ספר באותו שם באותה תיקייה, הקבצים שלך מצטרפים אליו כגרסאות. זה עובד גם לקובצי PDF.</li>
+            <li>ספר שאצל אוצריא הוא ספר אחד, אבל ה-PDF שלו מחולק לכמה חלקים, נכנס כמה גרסאות של אותו ספר: למשל <span class="example">בראשית חלק א [דעת מקרא]</span>, או <span class="example">בראשית [דעת מקרא, חלק ב]</span>. שם הגרסה כולל את החלק.</li>
+            <li>אחרי המיזוג הגרסאות לא מופיעות כקוביות נפרדות. כדי לפתוח גרסה: בספרייה, בתפריט של הספר ← <b>גרסאות</b>. בזמן קריאה: הכפתור <b>הצג נוסחאות נוספות</b>.</li>
+            <li>אוצריא מציגה ל-PDF את המפרשים והקישורים של ספר הטקסט רק כששם הקובץ הוא שם הספר. לכן כל ה-PDF מקבלים את שם הספר, בלי הסוגריים. אפשר לבחור ב"שמות הקבצים" שרק הגרסה הראשונה תקבל אותו, או ששמות הקבצים לא ישתנו בכלל.</li>
+            <li>ב-Windows אין שני קבצים בשם זהה באותה תיקייה. לכן קובץ אחד נקרא בדיוק בשם הספר (<span class="example">שבת.pdf</span>), והאחרים מקבלים רווח אחד או יותר לפני הסיומת (<span class="example">שבת .pdf</span>). אוצריא מתעלמת מהרווחים האלה כשהיא מחפשת את ספר הטקסט. בסייר הקבצים הם נראים כמעט אותו דבר; כאן, במעבר עם העכבר על הגרסה, רואים את שם הקובץ שלה. בכרטיסייה באוצריא כל הגרסאות נקראות בשם הספר.</li>
+            <li>כשבוחרים גרסה ראשונה אחרת לספר של אוצריא, משתנה רק הסדר ברשימת הגרסאות — שמות הקבצים נשארים. בספר אישי, הקובץ שנבחר מקבל את שם הספר, כי זה השם של הקוביה בספרייה.</li>
+            <li>קובץ שיושב ישר בתיקייה הראשית, ולא בתיקייה של קטגוריה, יוצר בעמוד הבית של אוצריא תיקייה בשם "ספרים אישיים". אפשר לבחור שהתוסף יסתיר קבצים כאלה מאוצריא בכל מיזוג: לשמם מתווספת נקודה בהתחלה, ואוצריא מדלגת עליהם.</li>
+            <li>להחלפת ברירת המחדל: לוחצים "בדוק", ואז על שם הגרסה הרצויה. לפני המיזוג זו רק בחירה, והיא חלה ב"מזג עכשיו". בתיקייה שכבר ממוזגת ההחלפה מתבצעת מיד.</li>
+            <li>סימניות והערות שנשמרו באוצריא על קובץ קשורות לשם שלו. אחרי שינוי שם הן לא מוצאות את הקובץ, ואחרי "בטל מיזוג" הן עובדות שוב.</li>
+            <li>הזיכרון של התוסף — השם המקורי של כל קובץ, הבחירות וההגדרות — שמור בתוך התוסף, ועובר בכל עדכון שלו. גיבוי שלו נשמר בקובץ <span class="example">גרסאות.csv</span> שבתיקייה, שממנו אוצריא יודעת אילו קבצים הם גרסאות של אותו ספר. הקובץ לא מופיע בספרייה. אין למחוק אותו: בלעדיו הגרסאות נפרדות שוב.</li>
+          </ul>
+          <p class="version-line" id="versionLine">מיזוג ספרים</p>
+        </details>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="status" role="status" aria-live="polite" hidden>
+    <div class="modal progress">
+      <h2 id="statusTitle">רגע…</h2>
+      <div class="progress-row">
+        <span class="spinner" aria-hidden="true"></span>
+        <span id="statusText"></span>
+      </div>
+      <div class="progress-track" aria-hidden="true"><span class="progress-fill"></span></div>
+      <p class="muted">אל תסגור את הלשונית של התוסף עד לסיום.</p>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <h2 id="modalTitle"></h2>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-actions">
+        <button class="btn btn-primary" id="modalOk" type="button">אישור</button>
+        <button class="btn btn-text" id="modalCancel" type="button">ביטול</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/merge-core.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

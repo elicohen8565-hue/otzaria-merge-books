@@ -1,0 +1,4 @@
+harness/shots/
+__pycache__/
+*.pyc
+node_modules/

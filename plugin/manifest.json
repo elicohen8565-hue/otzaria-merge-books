@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "community.merge-books",
+  "name": "מיזוג ספרים",
+  "version": "1.3.1",
+  "description": "קבצים באותו שם מתמזגים לספר אחד עם גרסאות, ולכל גרסה מוצגים המפרשים של אוצריא. לפני מחיקת התוסף לחצו בו \"החזר הכול לפני הסרה\".",
+  "author": "eli8565",
+  "entrypoint": "index.html",
+  "minAppVersion": "0.9.98",
+  "sdkVersion": "1.x",
+  "stability": "stable",
+  "permissions": [
+    "library.books.read",
+    "library.refresh",
+    "fs.user_files.read",
+    "fs.user_files.write"
+  ],
+  "network": {
+    "enabled": false,
+    "allowlist": []
+  },
+  "contributes": {
+    "toolTab": {
+      "title": "מיזוג ספרים",
+      "iconName": "books_stacked_high_24_regular",
+      "defaultPinned": false
+    }
+  }
+}
