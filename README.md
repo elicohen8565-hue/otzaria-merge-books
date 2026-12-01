@@ -45,3 +45,7 @@
 | `dist/` | קובץ ההתקנה של הגרסה הנוכחית |
 
 **אריזה:** `cd plugin && zip -r -X ../dist/מיזוג-ספרים-<גרסה>.otzplugin manifest.json index.html css js`
+
+## רישיון
+
+הקוד פתוח לשימוש ולשינוי לפי רישיון MIT (ראו את הקובץ `LICENSE`).
