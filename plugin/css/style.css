@@ -885,3 +885,98 @@ input:focus-visible {
 .home-folders summary {
   color: var(--color-on-surface-variant);
 }
+
+/* ---------------------------------------------------------------- מה נשאר לעשות באוצריא */
+
+#setup:not(:empty) {
+  margin-top: 14px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  background: var(--color-surface-container-low);
+}
+
+.setup-head .preview-title {
+  margin: 0 0 4px;
+}
+
+.setup-head .muted {
+  margin: 0 0 8px;
+}
+
+.setup-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.setup-item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.setup-icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1px;
+}
+
+.setup-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.setup-item.is-done .setup-icon {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.setup-item.is-todo .setup-icon {
+  border: 2px solid var(--color-primary);
+  color: var(--color-primary);
+}
+
+.setup-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.setup-title {
+  margin: 0;
+  font-weight: 700;
+}
+
+.setup-item.is-done .setup-title {
+  font-weight: 500;
+  color: var(--color-on-surface-variant);
+}
+
+.setup-body .muted {
+  margin: 4px 0 0;
+}
+
+.setup-how {
+  margin: 6px 0 0;
+  padding-inline-start: 1.3em;
+}
+
+.setup-how li + li {
+  margin-top: 4px;
+}
+
+.setup-how .path-line {
+  margin: 4px 0 0;
+}
+
+#setup .actions {
+  margin-top: 12px;
+}
