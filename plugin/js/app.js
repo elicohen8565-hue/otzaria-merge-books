@@ -667,7 +667,7 @@
       now: new Date().toISOString()
     });
     r.catalog.byPath = new Map();
-    r.catalog.entries.forEach(function (e) { r.catalog.byPath.set(e.path, e); });
+    r.catalog.entries.forEach(function (e) { if (!e.isDefault) r.catalog.byPath.set(e.path, e); });
     return r.catalog;
   }
 

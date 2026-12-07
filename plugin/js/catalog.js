@@ -51,6 +51,9 @@
 
   var MAX_SPACES = 200;
 
+  /** סימון המהדורה הראשונה ברשימת הגרסאות של אוצריא. */
+  var DEFAULT_SUFFIX = ' (ברירת מחדל)';
+
   var SCHEMA = {
     meta: 'CREATE TABLE schema_meta(key TEXT, value TEXT)',
     category: 'CREATE TABLE category(id INTEGER PRIMARY KEY, parentId INTEGER, title TEXT NOT NULL, ' +
@@ -315,6 +318,7 @@
     files.forEach(function (f) {
       var e = {
         path: f.path,
+        key: f.path,
         name: f.name,
         ext: f.parsed.ext,
         isPdf: f.parsed.isPdf,
@@ -356,7 +360,7 @@
           primarySource: g.catalog.primarySource,
           primaryTitle: g.catalog.title,
           primaryCategoryPath: g.catalog.categoryPath || null,
-          versionTitle: e.displayLabel,
+          versionTitle: e.index === 0 ? e.displayLabel + DEFAULT_SUFFIX : e.displayLabel,
           priority: g.members.length - e.index
         };
       } else if (g && g.kind === 'personal') {
@@ -389,6 +393,22 @@
       e.catKey = ensureCategory(e.segments);
     });
 
+    // אוצריא לא מראה את הספר הראשי ברשימת הגרסאות שלו. לכן לכל ספר אישי יש
+    // עוד שורה לאותו קובץ, בין הגרסאות: "<מהדורה> (ברירת מחדל)", ראשונה ברשימה.
+    entries.filter(function (e) { return e.role === 'primary'; }).forEach(function (p) {
+      var g = p.group;
+      var copy = Object.assign({}, p, {
+        key: p.path + '\u0001' + 'ברירת מחדל',
+        role: 'own-version',
+        isDefault: true,
+        index: 0,
+        segments: p.segments.concat([displayBase(stemOf(g.primary.fileName), g.base) + VERSIONS_SUFFIX]),
+        desc: 'הקובץ: ' + p.path
+      });
+      copy.catKey = ensureCategory(copy.segments);
+      entries.push(copy);
+    });
+
     function officialSegments(g) {
       // הנתיב של הספר באוצריא, בשמות שבעץ (עם גרשיים כמו שהם).
       var pool = catalogIndex ? (catalogIndex.get(Core.normalizeTitle(g.catalog.title)) || []) : [];
@@ -419,7 +439,7 @@
     var queue = ordered();
     queue.forEach(function (e) {
       // הזיכרון חל רק כשהכותרת היא אותה כותרת כמו בפעם הקודמת.
-      var m = remembered[e.path];
+      var m = remembered[e.key];
       var k = m && typeof m === 'object' && m.t === e.baseTitle ? m.k : null;
       if (typeof k !== 'number' || k < 0 || k > MAX_SPACES || k !== Math.floor(k)) return;
       var used = bucket(e);
@@ -449,16 +469,16 @@
         primarySource: 'מסד:' + slug,
         primaryTitle: primary.title,
         primaryCategoryPath: primaryPath(primary.segments),
-        versionTitle: e.displayLabel,
-        priority: e.group.members.length - e.index
+        versionTitle: e.isDefault ? e.displayLabel + DEFAULT_SUFFIX : e.displayLabel,
+        priority: e.isDefault ? e.group.members.length : e.group.members.length - e.index
       };
     });
 
     // שלב 5: מספרים קבועים וסדר.
     var catIds = stableIds(Array.from(cats.keys()), 'c');
-    var bookIds = stableIds(entries.map(function (e) { return e.path.toLowerCase(); }), 'b');
+    var bookIds = stableIds(entries.map(function (e) { return e.key.toLowerCase(); }), 'b');
     entries.forEach(function (e) {
-      e.id = bookIds.get(e.path.toLowerCase());
+      e.id = bookIds.get(e.key.toLowerCase());
       e.categoryId = e.catKey ? catIds.get(e.catKey) : 0;
     });
 
@@ -553,13 +573,13 @@
     // נזכרים רק בכותרות שחולקות קטגוריה וסוג קובץ עם עוד קובץ — שם הרווחים קובעים.
     var spaces = {};
     entries.forEach(function (e) {
-      if (bucket(e).size > 1) spaces[e.path] = { k: e.spaces, t: e.baseTitle };
+      if (bucket(e).size > 1) spaces[e.key] = { k: e.spaces, t: e.baseTitle };
     });
 
     var stats = {
-      files: entries.length,
+      files: entries.filter(function (e) { return !e.isDefault; }).length,
       versions: entries.filter(function (e) { return e.role === 'version'; }).length,
-      ownVersions: entries.filter(function (e) { return e.role === 'own-version'; }).length,
+      ownVersions: entries.filter(function (e) { return e.role === 'own-version' && !e.isDefault; }).length,
       officialBooks: plan.groups.filter(function (g) { return g.kind !== 'personal'; }).length,
       personalBooks: plan.groups.filter(function (g) { return g.kind === 'personal'; }).length,
       visible: entries.filter(function (e) { return e.role === 'primary' || e.role === 'single'; }).length,

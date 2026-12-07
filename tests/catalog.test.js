@@ -22,7 +22,7 @@ function tree(books) {
   return root;
 }
 const files = (paths) => paths.map((p) => ({ path: p, name: p.split('/').pop() }));
-const byPath = (res) => new Map(res.entries.map((e) => [e.path, e]));
+const byPath = (res) => new Map(res.entries.filter((e) => !e.isDefault).map((e) => [e.path, e]));
 const linkOf = (res, path) => res.tables[3].rows.find((r) => r.versionBookId === byPath(res).get(path).id);
 
 const T = tree([
@@ -56,6 +56,7 @@ test('גרסאות של ספר רשמי: בקטגוריה שלו, בשם הספ�
   assert.strictEqual(l.primaryTitle, 'שבת');
   assert.strictEqual(l.primaryCategoryPath, 'תלמוד בבלי/סדר מועד');
   assert.strictEqual(l.versionTitle, 'וילנא');
+  assert.strictEqual(linkOf(res, 'תלמוד בבלי/סדר מועד/שבת [עוז והדר].pdf').versionTitle, 'עוז והדר (ברירת מחדל)');
 });
 
 test('הזיכרון של הרווחים נשמר גם כשנוסף קובץ שקודם לו בסדר', () => {
@@ -77,9 +78,15 @@ test('ספר אישי: ראשי בשם הספר, הגרסאות בקטגוריה
   const res = Cat.buildCatalog({ files: files(['חסידות/נועם אלימלך [לבוב].pdf', 'חסידות/נועם אלימלך [ירושלים].pdf']), tree: T, folderName: 'x' });
   const m = byPath(res);
   const roles = res.entries.map((e) => e.role).sort();
-  assert.deepStrictEqual(roles, ['own-version', 'primary']);
+  assert.deepStrictEqual(roles, ['own-version', 'own-version', 'primary']);
   const primary = res.entries.find((e) => e.role === 'primary');
-  const version = res.entries.find((e) => e.role === 'own-version');
+  const version = res.entries.find((e) => e.role === 'own-version' && !e.isDefault);
+  const dflt = res.entries.find((e) => e.isDefault);
+  assert.strictEqual(dflt.path, primary.path);
+  const dl = res.tables[3].rows.find((r) => r.versionBookId === dflt.id);
+  assert.strictEqual(dl.versionTitle, primary.displayLabel + ' (ברירת מחדל)');
+  assert.ok(dl.priority > linkOf(res, version.path).priority);
+  assert.notStrictEqual(dflt.id, primary.id);
   assert.strictEqual(primary.title, 'נועם אלימלך');
   assert.deepStrictEqual(primary.segments, ['חסידות']);
   assert.deepStrictEqual(version.segments, ['חסידות', 'נועם אלימלך' + Cat.VERSIONS_SUFFIX]);
@@ -92,7 +99,7 @@ test('ספר אישי: ראשי בשם הספר, הגרסאות בקטגוריה
 
 test('ספר אישי בשורש התיקייה: הקישור לנתיב "ספרים אישיים/<שם המסד>"', () => {
   const res = Cat.buildCatalog({ files: files(['מבוא [א].pdf', 'מבוא [ב].pdf']), tree: T, folderName: 'הספרים' });
-  const version = res.entries.find((e) => e.role === 'own-version');
+  const version = res.entries.find((e) => e.role === 'own-version' && !e.isDefault);
   const l = linkOf(res, version.path);
   assert.strictEqual(l.primaryCategoryPath, 'ספרים אישיים/' + res.displayName);
   const primary = res.entries.find((e) => e.role === 'primary');

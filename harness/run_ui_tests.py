@@ -135,11 +135,14 @@ with sync_playwright() as p:
     links = db_rows(db, "select b.filePath, l.primarySource, l.primaryTitle, l.versionTitle, l.priority from book_version_link l join book b on b.id = l.versionBookId")
     by_path = {r[0]: r for r in links}
     check(by_path.get("תלמוד בבלי/סדר מועד/שבת [וילנא].pdf", [None, None])[1] == "רשמי", "2 שבת וילנא linked to official")
-    check(by_path.get("תלמוד בבלי/סדר מועד/שבת [עוז והדר].pdf", [None] * 4)[3] == "עוז והדר", "2 version label")
+    check(by_path.get("תלמוד בבלי/סדר מועד/שבת [עוז והדר].pdf", [None] * 4)[3] == "עוז והדר (ברירת מחדל)", "2 version label")
     parts = [r for r in links if "דעת מקרא" in r[0]]
     check(len(parts) == 2 and all("חלק" in r[3] for r in parts), "2 parts as versions " + repr([r[3] for r in parts]))
     own = [r for r in links if "נועם אלימלך" in r[0]]
-    check(len(own) == 1 and own[0][1].startswith("מסד:merge-books-"), "2 personal group linked to own primary")
+    check(len(own) == 2 and all(r[1].startswith("מסד:merge-books-") for r in own), "2 personal group linked to own primary")
+    check(any(r[3].endswith("(ברירת מחדל)") for r in own), "2 default edition listed among versions " + repr([r[3] for r in own]))
+    shas = [r for r in links if "/שבת [" in r[0]]
+    check(sum(1 for r in shas if r[3].endswith("(ברירת מחדל)")) == 1, "2 official head marked default")
     titles = db_rows(db, "select title, filePath from book")
     shabbat = sorted(t for t, f in titles if f.startswith("תלמוד בבלי/סדר מועד/שבת"))
     check(shabbat == ["שבת", "שבת "], "2 versions titled by book name + spaces " + repr(shabbat))
