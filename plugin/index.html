@@ -49,6 +49,18 @@
           <div id="preview"></div>
         </section>
 
+        <section class="card" aria-labelledby="bracketsTitle">
+          <h2 class="card-title" id="bracketsTitle">איך מסומנת מהדורה בשם הקובץ</h2>
+          <p class="muted">מה שכתוב בתוך הסוגריים האלה הוא שם המהדורה, ולא חלק משם הספר. אפשר לבחור יותר מסוג אחד. השינוי נכנס לתוקף בלחיצה על "מיזוג".</p>
+          <fieldset class="bracket-options" id="bracketOptions">
+            <legend class="visually-hidden">סוגי הסוגריים של שם המהדורה</legend>
+            <label class="bracket-option"><input type="checkbox" value="["><span class="example">שבת [וילנא]</span></label>
+            <label class="bracket-option"><input type="checkbox" value="("><span class="example">שבת (וילנא)</span></label>
+            <label class="bracket-option"><input type="checkbox" value="{"><span class="example">שבת {וילנא}</span></label>
+          </fieldset>
+          <p class="muted note" id="bracketsNote" role="status"></p>
+        </section>
+
         <section class="card" aria-labelledby="orderTitle">
           <h2 class="card-title" id="orderTitle">סדר קדימות בין ההוצאות</h2>
           <p class="muted">שורה לכל הוצאה, מהראשונה לאחרונה. הוצאה שלא ברשימה באה אחרי כולן. אפשר להוסיף כינויים באותה שורה, מופרדים בפסיקים. הסדר קובע את סדר המהדורות ברשימת הגרסאות, ואיזו מהדורה נפתחת בלחצן "פתח מהדורה מקבילה".</p>
@@ -73,7 +85,7 @@
         <details class="card help">
           <summary>איך זה עובד</summary>
           <ul>
-            <li>מה שכתוב בסוגריים מרובעות הוא שם המהדורה. למשל <span class="example">שבת [וילנא]</span> ו<span class="example">שבת [עוז והדר]</span> הם הספר "שבת" בשתי מהדורות.</li>
+            <li>מה שכתוב בסוגריים הוא שם המהדורה (את סוג הסוגריים בוחרים בכרטיס "איך מסומנת מהדורה בשם הקובץ"). למשל <span class="example">שבת [וילנא]</span> ו<span class="example">שבת [עוז והדר]</span> הם הספר "שבת" בשתי מהדורות.</li>
             <li>אם לאוצריא יש ספר באותו שם באותה תיקייה, הקבצים שלך מצטרפים אליו כמהדורות. כמה קבצים שלך באותו שם, בלי ספר של אוצריא, הופכים לספר אחד עם מהדורות.</li>
             <li>ספר שה-PDF שלו מחולק לכמה חלקים נכנס כמה מהדורות של אותו ספר: למשל <span class="example">בראשית א [דעת מקרא]</span> ו<span class="example">בראשית [דעת מקרא, חלק ב]</span>.</li>
             <li>כדי לפתוח מהדורה: בספרייה, בתפריט של הספר ← <b>גרסאות</b>. בזמן קריאה: הכפתור <b>הצג נוסחאות נוספות</b>.</li>

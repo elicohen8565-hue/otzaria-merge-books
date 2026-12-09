@@ -142,7 +142,6 @@
     'שביעי': 7, 'שמיני': 8, 'תשיעי': 9, 'עשירי': 10
   };
   var PART_WORDS = ['חלק', 'כרך', 'חוברת'];
-  var PART_SEPARATOR = /[\s,\-–—_]/;
 
   /**
    * מספר עברי כתוב: "א", "יא", "ט״ו", "כ'", "קכ״א". null כשזה לא מספר תקין
@@ -248,18 +247,64 @@
 
   var EDGE_SEPARATORS = /^[\s\-–—_,.;:]+|[\s\-–—_,.;:]+$/g;
 
+  // ---------------------------------------------------------------- סוגרי המהדורה
+
+  /** סוגי הסוגריים שאפשר לבחור לשם המהדורה. ברירת המחדל: מרובעים בלבד. */
+  var BRACKET_KINDS = ['[', '(', '{'];
+  var BRACKET_PATTERNS = { '[': '\\[([^\\[\\]]*)\\]', '(': '\\(([^()]*)\\)', '{': '\\{([^{}]*)\\}' };
+  var labelBrackets = ['['];
+  var labelRegex = buildLabelRegex(labelBrackets);
+  var SQUARE_REGEX = buildLabelRegex(['[']);
+
+  function buildLabelRegex(kinds) {
+    return new RegExp(kinds.map(function (k) { return BRACKET_PATTERNS[k]; }).join('|'), 'g');
+  }
+
+  /** רשימת סוגריים תקינה מתוך ערך שמור: בסדר הקבוע, בלי כפולים; ריקה ← מרובעים. */
+  function normalizeBrackets(value) {
+    var list = Array.isArray(value) ? value : [];
+    var out = BRACKET_KINDS.filter(function (k) { return list.indexOf(k) >= 0; });
+    return out.length ? out : ['['];
+  }
+
+  /** קובע אילו סוגריים מסמנים מהדורה בכל הפענוח של שמות קבצים. */
+  function setLabelBrackets(value) {
+    labelBrackets = normalizeBrackets(value);
+    labelRegex = buildLabelRegex(labelBrackets);
+    return labelBrackets.slice();
+  }
+
+  function getLabelBrackets() {
+    return labelBrackets.slice();
+  }
+
+  /** מוחק משם את כל החלקים שבסוגרי המהדורה. */
+  function stripLabels(text, replacement) {
+    labelRegex.lastIndex = 0;
+    return String(text).replace(labelRegex, replacement == null ? ' ' : replacement);
+  }
+
   /**
    * מפענח שם קובץ של ספר: "שבת [וילנא].txt" ← השם "שבת" והגרסה "וילנא".
-   * כל מה שבתוך סוגריים מרובעות עובר לשם הגרסה, ואינו חלק משם הספר.
-   * חלק שכתוב בתוך הסוגריים ("[קוק, חלק א]") יוצא מהשם של הגרסה ל-labelPart.
-   * null לקובץ שאינו ספר.
+   * כל מה שבתוך סוגרי המהדורה (לפי setLabelBrackets) עובר לשם הגרסה, ואינו
+   * חלק משם הספר. חלק שכתוב בתוך הסוגריים ("[קוק, חלק א]") יוצא מהשם של
+   * הגרסה ל-labelPart. null לקובץ שאינו ספר.
+   * squareOnly: לפענוח של שמות מגרסאות 1.x, שבהן הגרסה תמיד בסוגריים מרובעים.
    */
-  function parseBookFileName(fileName) {
+  function parseBookFileName(fileName, squareOnly) {
     var parts = splitExtension(String(fileName));
     if (!parts || BOOK_EXTENSIONS.indexOf(parts.ext) < 0) return null;
     var labels = [];
     var labelPart = null;
-    var withoutLabels = parts.stem.replace(/\[([^\[\]]*)\]/g, function (_, inner) {
+    var bracketed = false;
+    var regex = squareOnly ? SQUARE_REGEX : labelRegex;
+    regex.lastIndex = 0;
+    var withoutLabels = parts.stem.replace(regex, function () {
+      bracketed = true;
+      var inner = '';
+      for (var i = 1; i < arguments.length - 2; i++) {
+        if (typeof arguments[i] === 'string') { inner = arguments[i]; break; }
+      }
       var label = normalizeTitle(inner);
       if (!label) return ' ';
       var lp = labelPart ? null : splitLabelPart(label);
@@ -280,11 +325,10 @@
       normBase: normalizeTitle(base),
       labels: labels,
       label: labels.join(', '),
-      bracketed: /\[[^\[\]]*\]/.test(parts.stem),
+      bracketed: bracketed,
       labelPart: labelPart
     };
   }
-
   function isVersionsFileName(name) {
     return VERSIONS_FILE_NAMES.indexOf(String(name)) >= 0;
   }
@@ -903,7 +947,7 @@
     var have = journal || {};
     (paths || []).forEach(function (p) {
       if (have[p]) return;
-      var parsed = parseBookFileName(basenameOf(p));
+      var parsed = parseBookFileName(basenameOf(p), true);
       if (!parsed || !parsed.base) return;
       var prefix = dirnameOf(p) ? dirnameOf(p) + '/' : '';
       if (!parsed.bracketed) {
@@ -1023,7 +1067,7 @@
       var path = cells[1];
       var label = cells[2];
       if (!path || !label || isPlaceholderLabel(label)) return;
-      var parsed = parseBookFileName(basenameOf(path));
+      var parsed = parseBookFileName(basenameOf(path), true);
       if (!parsed || parsed.bracketed) return;
       var clean = baseLabel(label);
       if (clean) result[path] = clean;
@@ -1274,6 +1318,11 @@
     dirnameOf: dirnameOf,
     basenameOf: basenameOf,
     parseBookFileName: parseBookFileName,
+    BRACKET_KINDS: BRACKET_KINDS,
+    normalizeBrackets: normalizeBrackets,
+    setLabelBrackets: setLabelBrackets,
+    getLabelBrackets: getLabelBrackets,
+    stripLabels: stripLabels,
     hebrewNumber: hebrewNumber,
     splitPart: splitPart,
     splitLabelPart: splitLabelPart,

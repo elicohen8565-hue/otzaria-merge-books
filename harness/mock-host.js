@@ -321,7 +321,7 @@
   window.addEventListener('load', function () {
     setTimeout(function () {
       window.__mockEmit('plugin.boot', {
-        plugin: { id: 'community.merge-books', version: '2.0.1' },
+        plugin: { id: 'community.merge-books', version: '2.0.2' },
         app: { version: '0.9.98.3', platform: 'windows', locale: 'he-IL', textDirection: 'rtl', runMode: 'foreground' },
         theme: cfg.dark ? DARK : LIGHT,
         permissions: granted

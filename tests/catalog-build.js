@@ -9,7 +9,7 @@ const t0 = Date.now();
 const res = Cat.buildCatalog({
   files: data.files, tree: data.tree, folderName: folderName || data.folderName || 'תקיות לפי אוצריא',
   mode: mode || 'merged', spaces: data.spaces || {}, preferred: data.preferred || {},
-  version: '2.0.0', now: '2026-12-07T00:00:00Z'
+  version: '2.0.2', brackets: data.brackets, now: '2026-12-07T00:00:00Z'
 });
 const bytes = W.build(res.tables);
 fs.writeFileSync(out, bytes);

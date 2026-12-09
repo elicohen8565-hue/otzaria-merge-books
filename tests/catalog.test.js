@@ -185,3 +185,28 @@ test('בדיקת העץ: מצורף, בנפרד או ממוזג, ספרים כפ
   assert.strictEqual(m.separate, 0);
   assert.strictEqual(Cat.inspectTree(tree([]), res).ownBooks, 0);
 });
+
+test('סוגי סוגריים: מרובעים כברירת מחדל, ואפשר לבחור עגולים ומסולסלים', () => {
+  const list = files(['א/ספר (וילנא).pdf', 'א/ספר {עוז}.pdf', 'א/ספר [קוק].pdf']);
+  const square = Cat.buildCatalog({ files: list, tree: T, folderName: 'x' });
+  assert.strictEqual(square.plan.groups.length, 0);
+  const round = Cat.buildCatalog({ files: list, tree: T, folderName: 'x', brackets: ['('] });
+  assert.strictEqual(round.plan.groups.length, 0);
+  const all = Cat.buildCatalog({ files: list, tree: T, folderName: 'x', brackets: ['[', '(', '{'] });
+  assert.strictEqual(all.plan.groups.length, 1);
+  assert.deepStrictEqual(all.entries.filter((e) => !e.isDefault).map((e) => e.displayLabel).sort(), ['וילנא', 'עוז', 'קוק']);
+  const two = Cat.buildCatalog({ files: list.concat(files(['א/ספר.pdf'])), tree: T, folderName: 'x', brackets: ['(', '{'] });
+  const g = two.plan.groups[0];
+  assert.strictEqual(g.members.length, 3);
+  assert.ok(two.entries.some((e) => e.path === 'א/ספר [קוק].pdf' && e.role === 'single' && e.title === 'ספר [קוק]'));
+  const meta = Object.fromEntries(two.tables[0].rows.map((r) => [r.key, r.value]));
+  assert.strictEqual(meta.merge_books_brackets, '({');
+  Cat.buildCatalog({ files: [], folderName: 'x' });
+});
+
+test('ערך שמור לא תקין של סוגריים ← מרובעים', () => {
+  const Core = require('../plugin/js/merge-core.js');
+  assert.deepStrictEqual(Core.normalizeBrackets(null), ['[']);
+  assert.deepStrictEqual(Core.normalizeBrackets(['{', 'x', '[', '{']), ['[', '{']);
+  assert.deepStrictEqual(Core.normalizeBrackets([]), ['[']);
+});

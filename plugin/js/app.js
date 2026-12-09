@@ -23,6 +23,7 @@
   var STORAGE_SPACES = 'spaces';
   var STORAGE_MODE = 'mode';
   var STORAGE_SCHEMA = 'schema';
+  var STORAGE_BRACKETS = 'brackets';
   // הזיכרון של גרסאות 1.x: השמות המקוריים של קבצים שהתוסף שינה. נקרא רק כדי
   // להחזיר את השמות, ונמחק אחרי שהם חזרו.
   var STORAGE_JOURNAL = 'journal';
@@ -52,6 +53,8 @@
     granted: null,
     busy: false,
     orderText: Core.DEFAULT_ORDER_TEXT,
+    // אילו סוגריים מסמנים מהדורה בשם הקובץ.
+    brackets: ['['],
     stored: { order: false },
     // לכל תיקייה: { מפתח ספר: נתיב המהדורה שהמשתמש בחר כראשונה }.
     chosen: {},
@@ -115,11 +118,14 @@
     el.preview = byId('preview');
     el.orderInput = byId('orderInput');
     el.orderNote = byId('orderNote');
+    el.bracketOptions = byId('bracketOptions');
+    el.bracketsNote = byId('bracketsNote');
 
     el.addFolderBtn.addEventListener('click', function () { guarded(addFolder); });
     el.mergeBtn.addEventListener('click', function () { guarded(function () { return runMerge('merged'); }); });
     el.previewBtn.addEventListener('click', function () { guarded(runPreview); });
     el.undoBtn.addEventListener('click', function () { guarded(runUndo); });
+    el.bracketOptions.addEventListener('change', function (e) { guarded(function () { return saveBrackets(e.target); }); });
     byId('orderSaveBtn').addEventListener('click', function () { guarded(function () { return saveOrder(false); }); });
     byId('orderResetBtn').addEventListener('click', function () { guarded(function () { return saveOrder(true); }); });
 
@@ -329,6 +335,8 @@
     state.stored.order = typeof order === 'string';
     if (typeof order === 'string' && Core.parseOrder(order).length) state.orderText = order;
     el.orderInput.value = state.orderText;
+    state.brackets = Core.normalizeBrackets(await call('storage.get', { key: STORAGE_BRACKETS }));
+    renderBrackets();
     var schema = await call('storage.get', { key: STORAGE_SCHEMA });
     if (schema !== SCHEMA) await call('storage.set', { key: STORAGE_SCHEMA, value: SCHEMA });
   }
@@ -374,6 +382,32 @@
     await call('storage.set', { key: STORAGE_ORDER, value: state.orderText });
     state.stored.order = true;
     el.orderNote.textContent = 'הסדר נשמר: ' + parsed.map(function (o) { return o.name; }).join(' ← ') + ' ← כל השאר. הוא ייכנס לתוקף בלחיצה הבאה על "מיזוג".';
+    if (state.shown) rebuildShown();
+  }
+
+  function renderBrackets() {
+    Array.prototype.forEach.call(el.bracketOptions.querySelectorAll('input'), function (input) {
+      input.checked = state.brackets.indexOf(input.value) >= 0;
+    });
+  }
+
+  /** שומר את סוגי הסוגריים של שם המהדורה. נכנס לתוקף במיזוג הבא. */
+  async function saveBrackets(changed) {
+    var chosen = Array.prototype.filter.call(el.bracketOptions.querySelectorAll('input'), function (i) { return i.checked; })
+      .map(function (i) { return i.value; });
+    if (!chosen.length) {
+      if (changed) changed.checked = true;
+      el.bracketsNote.textContent = 'צריך לבחור לפחות סוג אחד של סוגריים.';
+      return;
+    }
+    state.brackets = Core.normalizeBrackets(chosen);
+    await call('storage.set', { key: STORAGE_BRACKETS, value: state.brackets });
+    var note = state.folders.some(function (f) { return state.catalogs[f.folderToken]; })
+      ? 'נשמר. כדי שאוצריא יתעדכן, לחץ "מיזוג".'
+      : 'נשמר.';
+    // סוגריים עגולים משמשים הרבה פעמים גם לדברים אחרים, כמו "(מהדורה חדשה)" או "(טור - חושן משפט)".
+    if (state.brackets.indexOf('(') >= 0 && !state.shown) note += ' כדאי ללחוץ "הצג מה מתמזג" ולבדוק שהכול נכון.';
+    el.bracketsNote.textContent = note;
     if (state.shown) rebuildShown();
   }
 
@@ -662,6 +696,7 @@
       order: Core.parseOrder(state.orderText),
       preferred: chosenFor(token),
       mode: mode,
+      brackets: state.brackets,
       spaces: plainObject(state.spaces[token]),
       version: state.version || '2',
       now: new Date().toISOString()
@@ -1031,6 +1066,8 @@
   /** בונה מחדש את הרשימה המוצגת (למשל אחרי שינוי סדר הקדימות). */
   function rebuildShown() {
     if (!state.shown) return;
+    // אחרי שינוי הגדרה, הרשימה מראה מה יתמזג בלחיצה הבאה — לא מה שכבר באוצריא.
+    state.shown.afterMerge = false;
     state.shown.results.forEach(function (r) {
       if (!r.error) buildFor(r, 'merged');
     });
@@ -1499,7 +1536,7 @@
           ? ''
           : 'המיזוג מבוטל כרגע: כל קובץ מופיע כספר נפרד.';
     }
-    Array.prototype.forEach.call(document.querySelectorAll('.folder-list button, .chip-btn, #orderSaveBtn, #orderResetBtn, #setup button'), function (b) {
+    Array.prototype.forEach.call(document.querySelectorAll('.folder-list button, .chip-btn, #orderSaveBtn, #orderResetBtn, #setup button, #bracketOptions input'), function (b) {
       b.disabled = state.busy;
     });
   }

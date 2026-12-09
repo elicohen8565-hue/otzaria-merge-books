@@ -200,7 +200,7 @@
    * אחרי כיווץ הרווחים, ולכן המיקום בשם המנורמל הוא המיקום בשם המקורי.
    */
   function displayBase(stem, base) {
-    var raw = String(stem).replace(/\[[^\[\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
+    var raw = Core.stripLabels(stem).replace(/\s+/g, ' ').trim();
     var at = Core.normalizeTitle(raw).indexOf(base);
     return at >= 0 ? raw.slice(at, at + base.length) : Core.fileSafe(base);
   }
@@ -234,6 +234,7 @@
    *               בדיוק כמו בתיקיית ספרים אישיים, בלי גרסאות.
    *   spaces      { נתיב: { k: מספר רווחים, t: הכותרת } } מהפעם הקודמת, כדי
    *               שכותרות לא יזוזו (ובזכותן הסימניות וההיסטוריה של אוצריא).
+   *   brackets    אילו סוגריים מסמנים מהדורה: ['['] (ברירת המחדל), '(' , '{' או כולם.
    *   version, now — נרשמים בקובץ.
    *
    * מחזיר { tables, slug, displayName, plan, entries, textOnly, spaces, stats }.
@@ -244,6 +245,8 @@
     var slug = opts.slug || libraryIdFor(folderName);
     var displayName = opts.displayName || displayNameFor(folderName);
     var merged = opts.mode !== 'plain';
+    // אילו סוגריים מסמנים מהדורה — חל על כל הפענוח של שמות הקבצים.
+    var brackets = Core.setLabelBrackets(opts.brackets || ['[']);
     var tree = opts.tree ? withoutLibrary(opts.tree, slug) : null;
     var catalogIndex = tree ? Core.buildCatalogIndex(tree) : null;
     var companionIndex = tree ? Core.buildCompanionIndex(tree) : null;
@@ -555,7 +558,8 @@
       ['db_version', (opts.version || '2') + (opts.now ? ' ' + opts.now : '')],
       ['merge_books_format', FORMAT],
       ['merge_books_mode', merged ? 'merged' : 'plain'],
-      ['merge_books_folder', folderName]
+      ['merge_books_folder', folderName],
+      ['merge_books_brackets', brackets.join('')]
     ].map(function (kv) { return { key: kv[0], value: kv[1] }; });
 
     var tables = [

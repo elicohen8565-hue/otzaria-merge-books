@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "community.merge-books",
   "name": "מיזוג ספרים",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "כמה מהדורות של אותו ספר מתאחדות לספר אחד עם רשימת מהדורות, ולכל מהדורה מוצגים המפרשים של אוצריא — בלי לשנות אף שם של קובץ.",
   "author": "eli8565",
   "entrypoint": "index.html",
