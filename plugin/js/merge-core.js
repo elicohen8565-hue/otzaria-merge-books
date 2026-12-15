@@ -178,20 +178,36 @@
   }
 
   /**
-   * מזהה חלק בסוף שם (מנורמל): "בראשית חלק א", "בראשית ח"ב", "בראשית כרך 2",
-   * "בראשית (חלק ג)", "בראשית א". מחזיר { rest, part } או null.
-   * part.explicit: כשכתוב "חלק"/"כרך"/"ח"" — ולא רק אות או מספר בסוף.
-   * טווח בסוגריים אחרי החלק ("טור אורח חיים חלק א (א' - קכ"ז)") נשמר ב-part.range
-   * ומוצג בשם הגרסה, כדי שיהיה ברור מה יש בכל חלק.
+   * מספר של חלק אחרי מקף או לבד בסוף השם: עד שתי אותיות (עם גרש או גרשיים,
+   * גם '' במקום " כמו בשמות קבצים ב-Windows) או עד שתי ספרות.
+   */
+  var PART_TOKEN = '\\(?(?:[א-ת](?:\'\'|")[א-ת]|[א-ת]{1,2}(?:\'\'|["\'])?|\\d{1,2})\\)?';
+  var DASHED_PART = new RegExp('^(.*\\S)\\s+[-–—]\\s*(' + PART_TOKEN + ')$');
+  var BARE_PART = new RegExp('^(' + PART_TOKEN + ')$');
+  /** ח"א, ח״א, ח''א, ח'א — חלק א. */
+  var ABBREVIATED_PART = /^ח(?:"|''|')([א-ת]{1,3})['"]?$/;
+
+  /**
+   * מזהה חלק בסוף שם (מנורמל). מחזיר { rest, part } או null.
+   * שלוש הצורות של חלק: "שם הספר ח"א", "שם הספר - א", "שם הספר חלק א"
+   * (וגם "כרך"/"חוברת", ו"(חלק ג)"). בהן part.explicit = true.
+   * אות או מספר לבד בסוף ("בראשית א") — part.explicit = false: זה יכול להיות
+   * גם שם של ספר ("שמואל א").
+   * תיאור בסוגריים אחרי החלק נשמר ב-part.range ומוצג בשם הגרסה: טווח
+   * ("טור אורח חיים חלק א (א' - קכ"ז)") או תוכן ("גור אריה - א (בראשית כרך א)").
    */
   function splitPart(text) {
     var s = normalizeTitle(text);
-    var ranged = /^(.*\S)\s*\(([^()]*[-–—][^()]*)\)$/.exec(s);
-    if (ranged) {
-      var inner = splitPart(ranged[1]);
-      if (!inner) return null;
-      inner.part.range = ranged[2].trim().replace(/\s*([-–—])\s*/g, ' $1 ');
-      return inner;
+    var described = /^(.*\S)\s*\(([^()]+)\)$/.exec(s);
+    if (described) {
+      var isRange = /[-–—]/.test(described[2]);
+      var inner = splitPart(described[1]);
+      if (inner && (isRange || inner.part.explicit)) {
+        inner.part.range = described[2].trim().replace(/\s*([-–—])\s*/g, ' $1 ');
+        return inner;
+      }
+      // טווח בלי חלק לפניו ("ספר (תשנ"ט - ירושלים)") אינו חלק.
+      if (isRange) return null;
     }
     var m = /^(.*\S)\s*\(\s*(חלק|כרך|חוברת)\s+([^\s()]+)\s*\)$/.exec(s);
     if (m) {
@@ -203,15 +219,23 @@
       var p2 = partOf(words[words.length - 2], words[words.length - 1], true);
       if (p2) return { rest: words.slice(0, -2).join(' ').replace(EDGE_SEPARATORS, ''), part: p2 };
     }
+    // "שם הספר - א": מקף עם רווח לפניו (כך "א-ד" נשאר טווח של כרכים בקובץ אחד).
+    var dashed = DASHED_PART.exec(s);
+    if (dashed) {
+      var pd = partOf('חלק', dashed[2], true);
+      var dashedRest = dashed[1].replace(EDGE_SEPARATORS, '');
+      if (pd && pd.num <= 99 && dashedRest) return { rest: dashedRest, part: pd };
+    }
     if (words.length >= 2) {
-      var last = words[words.length - 1];
-      var abbr = /^([חכ])"([א-ת]{1,3})$/.exec(last);
+      var last = words[words.length - 1].replace(/^[-–—]+/, '');
+      var abbr = ABBREVIATED_PART.exec(last);
       if (abbr) {
-        var p3 = partOf(abbr[1] === 'כ' ? 'כרך' : 'חלק', abbr[2], true);
-        if (p3) return { rest: words.slice(0, -1).join(' ').replace(EDGE_SEPARATORS, ''), part: p3 };
+        var p3 = partOf('חלק', abbr[1], true);
+        var abbrRest = words.slice(0, -1).join(' ').replace(EDGE_SEPARATORS, '');
+        if (p3 && abbrRest) return { rest: abbrRest, part: p3 };
       }
       // אות או מספר לבד: עד שתי אותיות או שתי ספרות (חלק 1–99), כדי ש"בבא קמא" לא ייחשב "בבא" חלק 141.
-      var bare = /^\(?([א-ת]{1,2}["']?|[א-ת]"[א-ת]|\d{1,2})\)?$/.exec(last);
+      var bare = BARE_PART.exec(last);
       if (bare) {
         var p4 = partOf('חלק', bare[1], false);
         if (p4 && p4.num > 99) p4 = null;
@@ -223,8 +247,8 @@
   }
 
   /**
-   * חלק שכתוב בתוך הסוגריים: "[דעת מקרא – קוק, חלק א]" או "[חלק א]". רק צורה
-   * מפורשת ("חלק"/"כרך"/"ח"") — "[א]" לבדו הוא שם של מהדורה, לא חלק.
+   * חלק שכתוב בתוך הסוגריים: "[דעת מקרא – קוק, חלק א]", "[חלק א]", "[ח"א]".
+   * רק צורה מפורשת — "[א]" לבדו הוא שם של מהדורה, לא חלק.
    */
   function splitLabelPart(label) {
     var s = normalizeTitle(label);
@@ -233,9 +257,9 @@
       var pw = partOf(whole[1], whole[2], true);
       if (pw) return { rest: '', part: pw };
     }
-    var abbrWhole = /^([חכ])"([א-ת]{1,3})$/.exec(s);
+    var abbrWhole = ABBREVIATED_PART.exec(s);
     if (abbrWhole) {
-      var pa = partOf(abbrWhole[1] === 'כ' ? 'כרך' : 'חלק', abbrWhole[2], true);
+      var pa = partOf('חלק', abbrWhole[1], true);
       if (pa) return { rest: '', part: pa };
     }
     var found = splitPart(s);
@@ -630,10 +654,14 @@
       parsedFiles.push(parsed);
     });
 
-    // שלב 2: חלק שכתוב בסוף שם הספר ("בראשית חלק א") — רק כשהשם בלי החלק הוא
-    // ספר של אוצריא באותה תיקייה, או ספר של קובץ אחר באותה תיקייה.
+    // שלב 2: חלק שכתוב בסוף שם הספר ("בראשית חלק א"). החלק יוצא מהשם רק כשיש
+    // לכך עדות: השם בלי החלק הוא ספר של אוצריא באותה תיקייה, או ספר של קובץ
+    // אחר באותה תיקייה, או שיש באותה תיקייה עוד חלק מפורש של אותו ספר
+    // ("קצות השלחן חלק א" ליד "קצות השלחן חלק ב") — ואז החלקים הם ספר אחד.
     var namesHere = new Set();
     parsedFiles.forEach(function (p) { namesHere.add(lower(p.dir + '/' + p.identityName)); });
+    var candidates = [];
+    var explicitParts = new Map();
     parsedFiles.forEach(function (p) {
       if (p.part) return;
       // "שם (1).pdf" ליד "שם.pdf" הוא עותק שהורד פעמיים (כך הדפדפן ו-Windows קוראים לעותק), לא חלק 1.
@@ -644,9 +672,23 @@
       var dirSegments = categorySegments(p.dir);
       if (findCatalogPrimary(index, p.normBase, dirSegments)) return;
       var restNorm = normalizeTitle(split.rest);
-      var inCatalog = !!findCatalogPrimary(index, restNorm, dirSegments);
+      candidates.push({ p: p, split: split, restNorm: restNorm, dirSegments: dirSegments });
+      if (split.part.explicit) {
+        var family = p.dir + '\u0001' + restNorm;
+        if (!explicitParts.has(family)) explicitParts.set(family, new Set());
+        explicitParts.get(family).add(split.part.num);
+      }
+    });
+    candidates.forEach(function (c) {
+      var p = c.p;
+      var split = c.split;
+      var restNorm = c.restNorm;
+      var inCatalog = !!findCatalogPrimary(index, restNorm, c.dirSegments);
       var asFile = fullBases.has(p.dir + '\u0001' + restNorm);
-      if (!inCatalog && !asFile) return;
+      // לפחות שני חלקים שונים: "חלק א" בשתי מהדורות הוא עדיין ספר אחד בשם "… חלק א".
+      var parts = explicitParts.get(p.dir + '\u0001' + restNorm);
+      var asParts = split.part.explicit && !!parts && parts.size > 1;
+      if (!inCatalog && !asFile && !asParts) return;
       // אות או מספר לבד, בלי עדות מהקטלוג: רק כשאין עוד קובץ באותו שם מלא
       // (אחרת "שמואל א" הוא שם של ספר, לא חלק).
       if (!inCatalog && !split.part.explicit && fullBases.get(p.dir + '\u0001' + p.normBase) > 1) return;

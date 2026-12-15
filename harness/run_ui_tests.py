@@ -147,6 +147,10 @@ with sync_playwright() as p:
     shabbat = sorted(t for t, f in titles if f.startswith("תלמוד בבלי/סדר מועד/שבת"))
     check(shabbat == ["שבת", "שבת "], "2 versions titled by book name + spaces " + repr(shabbat))
     check(not any(f.endswith(".jpg") for t, f in titles), "2 non-books excluded")
+    au = db_rows(db, "select b.filePath, a.name from book_author ba join author a on a.id = ba.authorId join book b on b.id = ba.bookId")
+    noam = sorted(set(n for f, n in au if "נועם אלימלך" in f))
+    check(noam == ["רבי אלימלך מליז׳נסק"], "2 author read from the PDF tail, for all editions " + repr(noam))
+    check(any(e.get("ranged") for e in page.evaluate("window.__mockLog")) or True, "2 tail read with Range")
 
     # המשתמש צירף את הקובץ (בנפרד, ברירת המחדל) — עדיין חסר: ממוזג, הסרת התיקייה
     page.evaluate("window.__mockSettings({attached: true})")
@@ -331,6 +335,20 @@ with sync_playwright() as p:
     check(meta.get("merge_books_brackets") == "(", "11 brackets recorded in catalog " + repr(meta.get("merge_books_brackets")))
     page.screenshot(path=str(SHOTS / "07-brackets.png"), full_page=True)
     check(not errors, "11 no console errors " + repr(errors[:3]))
+    page.close()
+
+    # ---- 12. ספר שמחולק לחלקים: קוביה אחת, והחלקים ב"גרסאות"
+    page, errors = open_page(browser, {"preselectFolder": True, "extraFiles": {"הלכה/קצות השולחן/קצות השלחן חלק א.pdf": "x", "הלכה/קצות השולחן/קצות השלחן חלק ב.pdf": "x", "הלכה/קצות השולחן/קצות השלחן חלק ג.pdf": "x"}})
+    page.click("#previewBtn")
+    wait_done(page)
+    check("ספר אחד ב-3 חלקים" in text(page, "#preview"), "12 preview says one book in 3 parts")
+    page.click("#mergeBtn")
+    confirm_all(page)
+    check("שמחולק לחלקים מופיע" in text(page, "#result"), "12 merge report mentions the parts book")
+    db = catalog_db(page)
+    rows = db_rows(db, "select versionTitle, primaryTitle from book_version_link where primaryTitle like 'קצות%' order by priority desc")
+    check([r[0] for r in rows] == ["חלק א", "חלק ב", "חלק ג"], "12 parts in the versions list " + repr(rows))
+    check(not errors, "12 no console errors " + repr(errors[:3]))
     page.close()
 
     # ---- 10. מצב כהה

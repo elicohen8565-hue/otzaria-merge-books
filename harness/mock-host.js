@@ -48,7 +48,7 @@
         'תנ״ך/תורה/בראשית א [דעת מקרא - קוק].pdf': '%PDF',
         'תנ״ך/תורה/בראשית ב [דעת מקרא - קוק].pdf': '%PDF',
         'תנ״ך/תורה/בראשית [מקראות גדולות].pdf': '%PDF',
-        'חסידות/נועם אלימלך [לבוב].pdf': '%PDF',
+        'חסידות/נועם אלימלך [לבוב].pdf': '%PDF-1.4\n%OtzariaBookmarks 01234567\n%PdfAuthor 16jXkdeZINeQ15zXmdee15zXmiDXntec15nXltez16DXoden 1234\nstartxref\n9\n%%EOF\n',
         'חסידות/נועם אלימלך [ירושלים].pdf': '%PDF',
         'חסידות/תניא.pdf': '%PDF',
         'הלכה/שו״ע אורח חיים [מכון ירושלים].docx': 'docx',
@@ -198,6 +198,7 @@
       return { cancelled: false, folderToken: 'f1', name: folders.f1.name, path: folders.f1.path };
     },
     'fs.revokeFolder': function () { return true; },
+    'fs.revokeFile': function (a) { delete tokens[a.token]; return true; },
     'fs.listUserFolder': function (a) {
       var f = folders[a.folderToken];
       if (!f) throw { code: 'error.not_found', message: 'unknown folder token' };
@@ -295,6 +296,20 @@
         return new Response(null, { status: 204 });
       });
     }
+    var f = /\/f\/([^?#]+)$/.exec(String(url));
+    if (f) {
+      var t = tokens[decodeURIComponent(f[1])] || tokens[f[1]];
+      if (!t) return Promise.resolve(new Response(null, { status: 404 }));
+      var data = folders[t.folder].files[t.path];
+      var bytes = typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data);
+      var range = init && init.headers && (init.headers.Range || init.headers.range);
+      var mr = range && /bytes=(\d+)-(\d+)/.exec(range);
+      if (mr) {
+        log.push({ ranged: t.path });
+        return Promise.resolve(new Response(bytes.slice(+mr[1], +mr[2] + 1), { status: 206 }));
+      }
+      return Promise.resolve(new Response(bytes, { status: 200 }));
+    }
     return realFetch(url, init);
   };
 
@@ -321,7 +336,7 @@
   window.addEventListener('load', function () {
     setTimeout(function () {
       window.__mockEmit('plugin.boot', {
-        plugin: { id: 'community.merge-books', version: '2.0.2' },
+        plugin: { id: 'community.merge-books', version: '2.1.2' },
         app: { version: '0.9.98.3', platform: 'windows', locale: 'he-IL', textDirection: 'rtl', runMode: 'foreground' },
         theme: cfg.dark ? DARK : LIGHT,
         permissions: granted

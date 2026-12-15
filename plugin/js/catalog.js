@@ -61,6 +61,8 @@
     book: 'CREATE TABLE book(id INTEGER PRIMARY KEY, categoryId INTEGER NOT NULL, sourceId INTEGER NOT NULL DEFAULT 0, ' +
       'title TEXT NOT NULL, heShortDesc TEXT, heDesc TEXT, orderIndex REAL NOT NULL DEFAULT 999, ' +
       'totalLines INTEGER NOT NULL DEFAULT 0, isContentExternal INTEGER NOT NULL DEFAULT 1, fileType TEXT, filePath TEXT)',
+    author: 'CREATE TABLE author(id INTEGER PRIMARY KEY, name TEXT NOT NULL)',
+    bookAuthor: 'CREATE TABLE book_author(bookId INTEGER NOT NULL, authorId INTEGER NOT NULL)',
     link: 'CREATE TABLE book_version_link(versionBookId INTEGER NOT NULL, primarySource TEXT, primaryTitle TEXT NOT NULL, ' +
       'primaryCategoryPath TEXT, versionTitle TEXT, versionNotes TEXT, priority REAL)'
   };
@@ -222,6 +224,24 @@
     return label ? 'מהדורה: ' + label : null;
   }
 
+  /** שם המהדורה של קובץ בודד, כמו בשורת גרסה: "וגשל", "וגשל, חלק א", "חלק א". */
+  function singleEdition(e) {
+    var part = e.labelPart;
+    var partText = part ? part.word + ' ' + part.text + (part.range ? ' (' + part.range + ')' : '') : '';
+    var text = [e.label, partText].filter(function (t) { return !!t; }).join(', ');
+    return text ? restoreQuotes(text, e.name) : null;
+  }
+
+  /**
+   * ספר אחד שמחולק לחלקים: כל הקבצים בקבוצה הם חלקים (חלק א, חלק ב…) של אותה
+   * מהדורה, ואין לו ספר באוצריא. בספרייה הוא קוביה אחת, והחלקים ב"גרסאות" שלה.
+   */
+  function isPartsBook(g) {
+    if (!g || g.kind !== 'personal' || g.members.length < 2) return false;
+    var label = g.members[0].label || '';
+    return g.members.every(function (m) { return !!m.part && (m.label || '') === label; });
+  }
+
   /**
    * בונה את תוכן קובץ המיזוג.
    *
@@ -328,6 +348,8 @@
         stem: stemOf(f.name),
         base: f.parsed.base,
         label: f.parsed.label,
+        bracketed: f.parsed.bracketed,
+        labelPart: f.parsed.labelPart,
         role: 'single',
         segments: null,
         catKey: null,
@@ -372,26 +394,36 @@
           e.role = 'primary';
           e.segments = dirSegs;
           e.baseTitle = hasCatalogBookHere(g.base, dirSegs) ? e.stem : groupBase;
-          e.shortDesc = editionNote(e.displayLabel);
-          e.desc = 'הקובץ: ' + e.path + ' · גרסאות נוספות: ' + (g.members.length - 1);
+          if (isPartsBook(g)) {
+            var edition = restoreQuotes(g.members[0].label, e.name);
+            e.shortDesc = (edition ? editionNote(edition) + ' · ' : '') + g.members.length + ' חלקים';
+            e.desc = 'ספר ב-' + g.members.length + ' חלקים. את החלק בוחרים ב"גרסאות". · בלחיצה נפתח: ' +
+              e.displayLabel + ' · הקובץ: ' + e.path;
+          } else {
+            e.shortDesc = editionNote(e.displayLabel);
+            e.desc = 'הקובץ: ' + e.path + ' · גרסאות נוספות: ' + (g.members.length - 1);
+          }
         } else {
           // הגרסאות של ספר אישי בקטגוריה נפרדת משלהן, שאוצריא לא מציגה (כל
           // ספריה גרסאות). כך לראשי אין באותה קטגוריה ספר אחר עם אותה כותרת.
           e.role = 'own-version';
           e.segments = dirSegs.concat([groupBase + VERSIONS_SUFFIX]);
           e.baseTitle = e.isPdf && g.commentary ? groupBase : e.stem;
-          e.shortDesc = editionNote(e.displayLabel);
+          e.shortDesc = isPartsBook(g) ? e.displayLabel : editionNote(e.displayLabel);
         }
       } else {
         e.role = 'single';
         e.segments = dirSegs;
-        // PDF עם סוגריים שלספר הטקסט שלו יש מפרשים באוצריא: בשם הספר, כדי
-        // שהמפרשים יוצגו. אחרת השם נשאר כמו שם הקובץ, כמו עד היום.
-        var clean = merged && e.isPdf && e.base && e.label &&
-          Core.hasCompanionText(companionIndex, e.base, Core.dirnameOf(e.path)) &&
-          !hasCatalogBookHere(e.base, dirSegs);
+        // מה שבסוגריים הוא שם המהדורה — גם כשזו המהדורה היחידה, הקוביה בשם
+        // הספר בלי הסוגריים, ושם המהדורה בכפתור המידע (ⓘ) של הקוביה. כך גם
+        // ל-PDF שיש באוצריא ספר טקסט בשמו מוצגים המפרשים. (כשיש באוצריא ספר
+        // באותו שם באותה קטגוריה, אוצריא הייתה הופכת את הקובץ לגרסה שלו — אז
+        // נשאר שם הקובץ.)
+        var clean = merged && e.bracketed && e.base && !hasCatalogBookHere(e.base, dirSegs);
         e.baseTitle = clean ? displayBase(e.stem, e.base) : e.stem;
-        e.shortDesc = e.label ? editionNote(restoreQuotes(e.label, e.name)) : null;
+        var edition = singleEdition(e);
+        e.shortDesc = edition ? editionNote(edition) : null;
+        if (clean && edition) e.desc = editionNote(edition) + ' · הקובץ: ' + e.path;
       }
       e.catKey = ensureCategory(e.segments);
     });
@@ -408,6 +440,11 @@
         segments: p.segments.concat([displayBase(stemOf(g.primary.fileName), g.base) + VERSIONS_SUFFIX]),
         desc: 'הקובץ: ' + p.path
       });
+      if (isPartsBook(g)) {
+        // כמו שאר החלקים: בלשונית רואים "קצות השלחן חלק א", ולא רק את שם הספר.
+        copy.baseTitle = p.isPdf && g.commentary ? p.baseTitle : p.stem;
+        copy.shortDesc = p.displayLabel;
+      }
       copy.catKey = ensureCategory(copy.segments);
       entries.push(copy);
     });
@@ -472,7 +509,8 @@
         primarySource: 'מסד:' + slug,
         primaryTitle: primary.title,
         primaryCategoryPath: primaryPath(primary.segments),
-        versionTitle: e.isDefault ? e.displayLabel + DEFAULT_SUFFIX : e.displayLabel,
+        // בספר שמחולק לחלקים השורה הראשונה היא פשוט "חלק א": כולם חלקים של אותו ספר.
+        versionTitle: e.isDefault && !isPartsBook(e.group) ? e.displayLabel + DEFAULT_SUFFIX : e.displayLabel,
         priority: e.isDefault ? e.group.members.length : e.group.members.length - e.index
       };
     });
@@ -509,6 +547,55 @@
     shelves.forEach(function (list) {
       list.sort(function (a, b) { return Core.compareText(a.title.trim(), b.title.trim()) || Core.compareText(a.path, b.path); });
       list.forEach(function (e, i) { e.orderIndex = i + 1; });
+    });
+
+    // שלב 5ב: מחברים. קודם השם שכתוב בתוך הקובץ (תוכנת הסימניות כותבת אותו),
+    // ואם אין — המחבר של ספר באותו שם אצל אוצריא, כשיש לו מחבר אחד והוא באותו
+    // מדור עליון. כך לחיצה על שם המחבר בקוביה מביאה גם את הספרים האישיים.
+    var fileAuthors = opts.authors || {};
+    var authorIndex = new Map();
+    (function indexAuthors(node) {
+      if (!node) return;
+      var top = mergeKey(rawSegments(typeof node.path === 'string' ? node.path : '')[0] || '');
+      (node.books || []).forEach(function (b) {
+        if (!b || !b.author || (b.source !== 'library' && b.source !== 'attached')) return;
+        var k = Core.normalizeTitle(b.title || '');
+        if (!k) return;
+        if (!authorIndex.has(k)) authorIndex.set(k, []);
+        authorIndex.get(k).push({ author: String(b.author).trim(), top: top, categoryPath: node.path || '' });
+      });
+      (node.categories || []).forEach(indexAuthors);
+    })(tree);
+    function otzariaAuthor(title, topSeg, categoryPath) {
+      var list = authorIndex.get(Core.normalizeTitle(title || '')) || [];
+      if (categoryPath) {
+        var exact = list.filter(function (x) { return x.categoryPath === categoryPath; });
+        if (exact.length) list = exact;
+      } else {
+        list = list.filter(function (x) { return x.top === topSeg; });
+      }
+      var names = new Set(list.map(function (x) { return x.author; }).filter(Boolean));
+      return names.size === 1 ? Array.from(names)[0] : null;
+    }
+    function ownAuthor(path) {
+      var a = fileAuthors[path];
+      return typeof a === 'string' && a.trim() ? a.trim().slice(0, 200) : null;
+    }
+    entries.forEach(function (e) {
+      var a = ownAuthor(e.path);
+      if (!a && e.group && e.group.kind === 'personal') {
+        // ספר אישי בכמה קבצים (מהדורות או חלקים): מחבר אחד לכולם
+        for (var i = 0; i < e.group.members.length && !a; i++) a = ownAuthor(e.group.members[i].path);
+      }
+      if (!a) {
+        var topSeg = mergeKey((e.segments || [])[0] || '');
+        if (e.role === 'version' && e.group && e.group.catalog) {
+          a = otzariaAuthor(e.group.catalog.title, topSeg, e.group.catalog.categoryPath || '');
+        } else {
+          a = otzariaAuthor(e.base || e.baseTitle, topSeg, null);
+        }
+      }
+      e.author = a || null;
     });
 
     // שלב 6: הטבלאות.
@@ -552,6 +639,17 @@
         priority: e.link.priority
       });
     });
+    var authorIds = new Map();
+    var authorRows = [];
+    var bookAuthorRows = [];
+    entries.forEach(function (e) {
+      if (!e.author) return;
+      if (!authorIds.has(e.author)) {
+        authorIds.set(e.author, authorRows.length + 1);
+        authorRows.push({ id: authorRows.length + 1, name: e.author });
+      }
+      bookAuthorRows.push({ bookId: e.id, authorId: authorIds.get(e.author) });
+    });
     var meta = [
       ['library_id', slug],
       ['library_name', displayName],
@@ -571,7 +669,9 @@
           'isContentExternal', 'fileType', 'filePath'], rows: bookRows },
       { name: 'book_version_link', sql: SCHEMA.link,
         columns: ['versionBookId', 'primarySource', 'primaryTitle', 'primaryCategoryPath', 'versionTitle', 'versionNotes', 'priority'],
-        rows: linkRows }
+        rows: linkRows },
+      { name: 'author', sql: SCHEMA.author, rowidColumn: 'id', columns: ['id', 'name'], rows: authorRows },
+      { name: 'book_author', sql: SCHEMA.bookAuthor, columns: ['bookId', 'authorId'], rows: bookAuthorRows }
     ];
 
     // נזכרים רק בכותרות שחולקות קטגוריה וסוג קובץ עם עוד קובץ — שם הרווחים קובעים.
@@ -586,9 +686,11 @@
       ownVersions: entries.filter(function (e) { return e.role === 'own-version' && !e.isDefault; }).length,
       officialBooks: plan.groups.filter(function (g) { return g.kind !== 'personal'; }).length,
       personalBooks: plan.groups.filter(function (g) { return g.kind === 'personal'; }).length,
+      partsBooks: plan.groups.filter(isPartsBook).length,
       visible: entries.filter(function (e) { return e.role === 'primary' || e.role === 'single'; }).length,
       textOnly: textOnly.length,
-      categories: categoryRows.length
+      categories: categoryRows.length,
+      authors: entries.filter(function (e) { return e.author && !e.isDefault; }).length
     };
 
     return {
@@ -680,6 +782,7 @@
     canonicalizer: canonicalizer,
     displayBase: displayBase,
     restoreQuotes: restoreQuotes,
+    isPartsBook: isPartsBook,
     buildCatalog: buildCatalog,
     inspectTree: inspectTree
   };

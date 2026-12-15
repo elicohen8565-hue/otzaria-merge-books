@@ -29,6 +29,8 @@
   var STORAGE_JOURNAL = 'journal';
   var STORAGE_PENDING = 'pending';
   var STORAGE_LABELS = 'labels';
+  // שמות המחברים שנקראו מסוף קובצי ה-PDF, לפי תיקייה: נתיב → "גודל|תאריך|מחבר"
+  var STORAGE_AUTHORS = 'authors';
   var SCHEMA = 3;
 
   var MAX_GROUPS_SHOWN = 300;
@@ -256,6 +258,7 @@
     'fs.listUserFolder': function (a) { return Otzaria.call('fs.listUserFolder', a); },
     'fs.readTextFile': function (a) { return Otzaria.call('fs.readTextFile', a); },
     'fs.openFolderFile': function (a) { return Otzaria.call('fs.openFolderFile', a); },
+    'fs.revokeFile': function (a) { return Otzaria.call('fs.revokeFile', a); },
     'fs.beginBinaryWrite': function (a) { return Otzaria.call('fs.beginBinaryWrite', a); },
     'fs.commitUserFileWrite': function (a) { return Otzaria.call('fs.commitUserFileWrite', a); },
     'fs.moveEntry': function (a) { return Otzaria.call('fs.moveEntry', a); },
@@ -600,7 +603,7 @@
           } else if (ext === Catalog.FILE_EXTENSION) {
             if (isCatalogEntry(entry)) catalogFile = entry;
           } else {
-            files.push({ path: entry.path, name: entry.name });
+            files.push({ path: entry.path, name: entry.name, size: entry.size || 0, modified: entry.modified || '' });
           }
         }
       });
@@ -685,6 +688,91 @@
     return paths;
   }
 
+  // ---------------------------------------------------------------- מחברים
+
+  var AUTHOR_KEY = '%PdfAuthor ';
+  var TAIL_BYTES = 4096;
+
+  /** שם המחבר מסוף הקובץ (תוכנת הסימניות כותבת שם שורה "%PdfAuthor <base64>"). */
+  function authorFromTail(bytes) {
+    var text = '';
+    for (var i = 0; i < bytes.length; i++) text += String.fromCharCode(bytes[i]);
+    var at = text.lastIndexOf(AUTHOR_KEY);
+    if (at < 0) return '';
+    var token = text.slice(at + AUTHOR_KEY.length).split(/[\s]/)[0] || '';
+    if (!token || token === '-') return '';
+    try {
+      var raw = atob(token);
+      var arr = new Uint8Array(raw.length);
+      for (var j = 0; j < raw.length; j++) arr[j] = raw.charCodeAt(j);
+      return new TextDecoder('utf-8', { fatal: true }).decode(arr).trim().slice(0, 200);
+    } catch (e) {
+      return '';
+    }
+  }
+
+  async function readTail(folder, path) {
+    var opened = await call('fs.openFolderFile', { folderToken: folder.folderToken, path: path });
+    try {
+      var size = Number(opened.size) || 0;
+      if (!opened.url || size <= 0) return new Uint8Array(0);
+      var from = Math.max(0, size - TAIL_BYTES);
+      var response = await fetch(opened.url, { headers: { Range: 'bytes=' + from + '-' + (size - 1) } });
+      if (response.status !== 206 && size > TAIL_BYTES * 4) {
+        // בלי תמיכה בקריאה חלקית — לא מורידים קובץ שלם רק בשביל השם
+        try { if (response.body) await response.body.cancel(); } catch (e) { /* */ }
+        return null;
+      }
+      var buf = new Uint8Array(await response.arrayBuffer());
+      return buf.length > TAIL_BYTES ? buf.slice(buf.length - TAIL_BYTES) : buf;
+    } finally {
+      try { await call('fs.revokeFile', { token: opened.token }); } catch (e) { /* */ }
+    }
+  }
+
+  /**
+   * שמות המחברים שבתוך קובצי ה-PDF של התיקייה. קובץ שלא השתנה (אותו גודל
+   * ותאריך) לא נקרא שוב — התשובה שמורה מהפעם הקודמת.
+   */
+  async function readFileAuthors(folder, files) {
+    var token = folder.folderToken;
+    var all = plainObject(await call('storage.get', { key: STORAGE_AUTHORS }));
+    var old = plainObject(all[token]);
+    var cache = {};
+    var authors = {};
+    var pdfs = files.filter(function (f) { return /\.pdf$/i.test(f.name || f.path); });
+    var todo = [];
+    pdfs.forEach(function (f) {
+      var stamp = f.size + '|' + f.modified;
+      var prev = typeof old[f.path] === 'string' ? old[f.path] : null;
+      if (prev !== null && prev.indexOf(stamp + '|') === 0) {
+        cache[f.path] = prev;
+        var a = prev.slice(stamp.length + 1);
+        if (a) authors[f.path] = a;
+      } else {
+        todo.push(f);
+      }
+    });
+    var noRange = false;
+    for (var i = 0; i < todo.length && !noRange; i++) {
+      var f = todo[i];
+      if (i % 20 === 0) setStatus('קורא שמות מחברים מתוך הקבצים… ' + (i + 1) + ' מתוך ' + todo.length);
+      await pace();
+      try {
+        var tail = await readTail(folder, f.path);
+        if (tail === null) { noRange = true; break; }
+        var name = authorFromTail(tail);
+        cache[f.path] = f.size + '|' + f.modified + '|' + name;
+        if (name) authors[f.path] = name;
+      } catch (e) {
+        // קובץ שלא נפתח — בלי מחבר, וננסה שוב בפעם הבאה
+      }
+    }
+    all[token] = cache;
+    try { await call('storage.set', { key: STORAGE_AUTHORS, value: all }); } catch (e) { /* */ }
+    return authors;
+  }
+
   /** בונה את קובץ המיזוג של תיקייה, מהקבצים ומהעץ שכבר נקראו. */
   function buildFor(r, mode) {
     var token = r.folder.folderToken;
@@ -698,6 +786,7 @@
       mode: mode,
       brackets: state.brackets,
       spaces: plainObject(state.spaces[token]),
+      authors: r.authors || {},
       version: state.version || '2',
       now: new Date().toISOString()
     });
@@ -721,6 +810,7 @@
       if (r.csv.backup) await adoptBackup(folder.folderToken, r.csv.backup);
       r.restore = oldRenames(folder.folderToken, r.files, r.csv);
       state.catalogs[folder.folderToken] = !!r.catalogFile;
+      r.authors = await readFileAuthors(folder, r.files);
       buildFor(r, mode);
     } catch (e) {
       r.error = e;
@@ -1056,9 +1146,16 @@
     }
     var anchor = groupAnchor(group.key);
     el.result.textContent = '';
-    showResult(applied ? 'success' : 'info', null, [applied
-      ? q(member.displayLabel) + ' היא עכשיו המהדורה הראשונה של ' + q(group.title) + '.'
-      : q(member.displayLabel) + ' תהיה המהדורה הראשונה של ' + q(group.title) + ' בלחיצה הבאה על "מיזוג".']);
+    var head = group.kind === 'personal' ? entryFor(r, member.path) : null;
+    var bookTitle = head ? head.title.trim() : group.title;
+    var message = Catalog.isPartsBook(group)
+      ? (applied
+        ? 'הקוביה של ' + q(bookTitle) + ' נפתחת עכשיו ב' + q(member.displayLabel) + '.'
+        : 'בלחיצה הבאה על "מיזוג" הקוביה של ' + q(bookTitle) + ' תיפתח ב' + q(member.displayLabel) + '.')
+      : (applied
+        ? q(member.displayLabel) + ' היא עכשיו המהדורה הראשונה של ' + q(bookTitle) + '.'
+        : q(member.displayLabel) + ' תהיה המהדורה הראשונה של ' + q(bookTitle) + ' בלחיצה הבאה על "מיזוג".');
+    showResult(applied ? 'success' : 'info', null, [message]);
     renderPreview();
     restoreGroupAnchor(anchor);
   }
@@ -1280,6 +1377,10 @@
         var books = st.officialBooks + st.personalBooks;
         lines.push(name + ': ' + (books === 1 ? 'ספר אחד' : books + ' ספרים') + ' עם מהדורות (' +
           (st.versions + st.ownVersions) + ' קבצים הם מהדורות של ספר אחר). שמות הקבצים לא השתנו.');
+        if (st.partsBooks) {
+          lines.push((st.partsBooks === 1 ? 'ספר אחד שמחולק לחלקים מופיע' : st.partsBooks + ' ספרים שמחולקים לחלקים מופיעים') +
+            ' בספרייה כקוביה אחת. את החלק בוחרים ב"גרסאות" (בתפריט ⋮ של הקוביה, או בתוך הספר).');
+        }
         if (saved.method === 'converted') lines.push('קובץ הגרסאות של הגרסה הקודמת (גרסאות.csv) הפך לקובץ המיזוג החדש.');
       }
       if (r.catalog.textOnly.length) {
@@ -1312,15 +1413,17 @@
       if (r.catalog) {
         acc.books += r.catalog.stats.officialBooks + r.catalog.stats.personalBooks;
         acc.versions += r.catalog.stats.versions + r.catalog.stats.ownVersions;
+        acc.authors += r.catalog.stats.authors || 0;
       }
       return acc;
-    }, { books: 0, versions: 0 });
+    }, { books: 0, versions: 0, authors: 0 });
 
     var head = node('div', 'preview-head');
     head.appendChild(node('h3', 'preview-title', shown.afterMerge ? 'הספרים הממוזגים' : 'מה יתמזג'));
     var summary = node('div', 'summary');
     summary.appendChild(node('span', 'stat', totals.books === 1 ? 'ספר אחד' : totals.books + ' ספרים'));
     summary.appendChild(node('span', 'stat', (totals.versions === 1 ? 'קובץ אחד' : totals.versions + ' קבצים') + ' כמהדורות'));
+    if (totals.authors) summary.appendChild(node('span', 'stat', (totals.authors === 1 ? 'לקובץ אחד' : 'ל-' + totals.authors + ' קבצים') + ' יש שם מחבר'));
     summary.appendChild(node('span', 'stat', 'אף שם של קובץ לא משתנה'));
     head.appendChild(summary);
     el.preview.appendChild(head);
@@ -1384,13 +1487,16 @@
     li.appendChild(head);
 
     var pdfs = g.members.filter(function (m) { return m.isPdf; });
-    var note = personal
-      ? (g.members.length === 1 ? '' : 'ספר אחד עם ' + g.members.length + ' מהדורות.')
-      : (g.members.length === 1 ? 'הקובץ מצטרף כמהדורה של הספר של אוצריא.' : 'הקבצים מצטרפים כמהדורות של הספר של אוצריא.');
+    var partsBook = Catalog.isPartsBook(g);
+    var note = partsBook
+      ? 'ספר אחד ב-' + g.members.length + ' חלקים: בספרייה קוביה אחת, ואת החלק בוחרים ב"גרסאות".'
+      : personal
+        ? (g.members.length === 1 ? '' : 'ספר אחד עם ' + g.members.length + ' מהדורות.')
+        : (g.members.length === 1 ? 'הקובץ מצטרף כמהדורה של הספר של אוצריא.' : 'הקבצים מצטרפים כמהדורות של הספר של אוצריא.');
     if (pdfs.length && g.commentary) {
       note += (note ? ' ' : '') + (pdfs.length === 1 ? 'ל-PDF מוצגים' : 'לכל ה-PDF מוצגים') + ' המפרשים והקישורים של אוצריא.';
     }
-    if (g.members.some(function (m) { return !!m.part; })) {
+    if (!partsBook && g.members.some(function (m) { return !!m.part; })) {
       note += (note ? ' ' : '') + 'כל חלק של מהדורה מחולקת נכנס כמהדורה נפרדת.';
     }
     if (note) li.appendChild(node('div', 'group-note', note));
@@ -1401,7 +1507,7 @@
       var entry = entryFor(r, m.path);
       var label = entry && entry.displayLabel ? entry.displayLabel : m.displayLabel;
       var chip = node(isMarked ? 'span' : 'button', 'chip' + (isMarked ? ' chip-main' : ' chip-btn'));
-      chip.title = (isMarked ? '' : 'קבע כמהדורה הראשונה\n') + 'הקובץ: ' + Core.basenameOf(m.path);
+      chip.title = (isMarked ? '' : (partsBook ? 'הקוביה תיפתח בחלק הזה' : 'קבע כמהדורה הראשונה') + '\n') + 'הקובץ: ' + Core.basenameOf(m.path);
       if (!isMarked) {
         chip.type = 'button';
         chip.addEventListener('click', function () {

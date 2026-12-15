@@ -133,9 +133,22 @@ test('PDF בודד עם סוגריים שיש לו ספר טקסט באוצרי�
   assert.strictEqual(e.shortDesc, 'מהדורה: מוסד הרב קוק');
 });
 
-test('PDF בודד בלי ספר טקסט — בשם הקובץ, כמו עד היום', () => {
-  const res = Cat.buildCatalog({ files: files(['א/ספר כלשהו [הוצאה].pdf']), tree: T, folderName: 'x' });
-  assert.strictEqual(res.entries[0].title, 'ספר כלשהו [הוצאה]');
+test('קובץ בודד עם סוגריים: הקוביה בשם הספר בלי הסוגריים, והמהדורה בכפתור המידע', () => {
+  const res = Cat.buildCatalog({ files: files(['א/ספר כלשהו [הוצאה].pdf', 'א/מסמך [ירושלים].docx', 'א/בלי סוגריים.pdf', 'א/ספר אחר [וגשל, חלק א].pdf']), tree: T, folderName: 'x' });
+  const byName = Object.fromEntries(res.entries.map((e) => [e.name, e]));
+  assert.strictEqual(byName['ספר כלשהו [הוצאה].pdf'].title, 'ספר כלשהו');
+  assert.strictEqual(byName['ספר כלשהו [הוצאה].pdf'].shortDesc, 'מהדורה: הוצאה');
+  assert.strictEqual(byName['ספר כלשהו [הוצאה].pdf'].desc, 'מהדורה: הוצאה · הקובץ: א/ספר כלשהו [הוצאה].pdf');
+  assert.strictEqual(byName['מסמך [ירושלים].docx'].title, 'מסמך');
+  assert.strictEqual(byName['בלי סוגריים.pdf'].title, 'בלי סוגריים');
+  assert.strictEqual(byName['ספר אחר [וגשל, חלק א].pdf'].title, 'ספר אחר');
+  assert.strictEqual(byName['ספר אחר [וגשל, חלק א].pdf'].shortDesc, 'מהדורה: וגשל, חלק א');
+  // בביטול מיזוג: הכול בשם הקובץ.
+  const plain = Cat.buildCatalog({ files: files(['א/ספר כלשהו [הוצאה].pdf']), tree: T, folderName: 'x', mode: 'plain' });
+  assert.strictEqual(plain.entries[0].title, 'ספר כלשהו [הוצאה]');
+  // סוגריים עגולים לא נחשבים מהדורה כברירת מחדל.
+  const round = Cat.buildCatalog({ files: files(['א/ספר (מהדורה חדשה).pdf']), tree: T, folderName: 'x' });
+  assert.strictEqual(round.entries[0].title, 'ספר (מהדורה חדשה)');
 });
 
 test('מצב plain: כל קובץ בשם שלו, בלי גרסאות', () => {
@@ -209,4 +222,116 @@ test('ערך שמור לא תקין של סוגריים ← מרובעים', () 
   assert.deepStrictEqual(Core.normalizeBrackets(null), ['[']);
   assert.deepStrictEqual(Core.normalizeBrackets(['{', 'x', '[', '{']), ['[', '{']);
   assert.deepStrictEqual(Core.normalizeBrackets([]), ['[']);
+});
+
+test('ספר שמחולק לחלקים בלי ספר באוצריא: קוביה אחת, והחלקים ב"גרסאות"', () => {
+  const list = files(['ה/קצות/קצות השלחן חלק א.pdf', 'ה/קצות/קצות השלחן חלק ב.pdf', 'ה/קצות/קצות השלחן חלק ג.pdf', 'ה/קצות/ספר אחר.pdf']);
+  const r = Cat.buildCatalog({ files: list, tree: T, folderName: 'x' });
+  assert.strictEqual(r.stats.partsBooks, 1);
+  const visible = r.entries.filter((e) => e.role === 'primary' || e.role === 'single').map((e) => e.title.trim()).sort();
+  assert.deepStrictEqual(visible, ['ספר אחר', 'קצות השלחן']);
+  const links = r.tables[3].rows.slice().sort((a, b) => b.priority - a.priority);
+  assert.deepStrictEqual(links.map((l) => l.versionTitle), ['חלק א', 'חלק ב', 'חלק ג']);
+  assert.ok(links.every((l) => l.primaryTitle === 'קצות השלחן' && l.primarySource.indexOf('מסד:') === 0));
+  const primary = r.entries.find((e) => e.role === 'primary');
+  assert.strictEqual(primary.shortDesc, '3 חלקים');
+  const copy = r.entries.find((e) => e.isDefault);
+  assert.strictEqual(copy.title.trim(), 'קצות השלחן חלק א');
+  // "חלק א" בשתי מהדורות הוא עדיין ספר בשם "… חלק א", לא חלקים.
+  const one = Cat.buildCatalog({ files: files(['ה/ספר חלק א [x].pdf', 'ה/ספר חלק א [y].pdf']), tree: T, folderName: 'x' });
+  assert.strictEqual(one.stats.partsBooks, 0);
+  assert.deepStrictEqual(one.plan.groups.map((g) => g.base), ['ספר חלק א']);
+  // אות לבד ("שמואל א", "שמואל ב") היא שם של ספר, לא חלק.
+  const bare = Cat.buildCatalog({ files: files(['ה/שמואל א.pdf', 'ה/שמואל ב.pdf']), tree: T, folderName: 'x' });
+  assert.strictEqual(bare.plan.groups.length, 0);
+  // מהדורה עם שם בסוגריים, מחולקת לחלקים, ובלי ספר באוצריא: אותו דבר.
+  const labeled = Cat.buildCatalog({ files: files(['ה/ספר [וגשל, חלק א].pdf', 'ה/ספר [וגשל, חלק ב].pdf']), tree: T, folderName: 'x' });
+  assert.strictEqual(labeled.stats.partsBooks, 1);
+  assert.strictEqual(labeled.entries.find((e) => e.role === 'primary').shortDesc, 'מהדורה: וגשל · 2 חלקים');
+});
+
+test('שלוש הצורות של חלק: ח"א, "- א", "חלק א" — וגם עם גרשיים של Windows', () => {
+  const Core = require('../plugin/js/merge-core.js');
+  const forms = [
+    ['ארחות שבת ח"א', 'ארחות שבת', 1], ['ארחות שבת ח״ב', 'ארחות שבת', 2], ["ארחות שבת ח''ג", 'ארחות שבת', 3], ["ארחות שבת ח'ד", 'ארחות שבת', 4],
+    ["דרך החיים - ח''א", 'דרך החיים', 1],
+    ['אלפסי זוטא - א', 'אלפסי זוטא', 1], ['אלפסי זוטא – ב׳', 'אלפסי זוטא', 2], ['ספר - ט"ו', 'ספר', 15], ['ספר - 3', 'ספר', 3],
+    ['קצות השלחן חלק א', 'קצות השלחן', 1], ['ספר - חלק ג', 'ספר', 3]
+  ];
+  forms.forEach(([text, rest, num]) => {
+    const r = Core.splitPart(text);
+    assert.ok(r, text);
+    assert.deepStrictEqual([r.rest, r.part.num, r.part.explicit], [rest, num, true], text);
+  });
+  // תיאור בסוגריים אחרי החלק נכנס לשם החלק.
+  const gur = Core.splitPart('חומש גור אריה (מכון ירושלים) - א (בראשית כרך א)');
+  assert.deepStrictEqual([gur.rest, gur.part.num, gur.part.range], ['חומש גור אריה (מכון ירושלים)', 1, 'בראשית כרך א']);
+  // לא חלקים: אות לבד בלי מקף, מקף בלי רווח ("א-ד" הוא טווח), סוגריים בלי חלק, ו-כ"א (המספר 21).
+  assert.strictEqual(Core.splitPart('שמואל א').part.explicit, false);
+  assert.strictEqual(Core.splitPart('יד המלך א-ד'), null);
+  assert.strictEqual(Core.splitPart('ספר-ב'), null);
+  assert.strictEqual(Core.splitPart('ספר (מהדורה חדשה)'), null);
+  assert.strictEqual(Core.splitPart('בראשית כ"א').part.explicit, false);
+  // בתיקייה: שתי הצורות יחד נותנות ספר אחד בשני חלקים.
+  const r = Cat.buildCatalog({ files: files(["ה/דרך החיים - ח''א.pdf", 'ה/דרך החיים - ב.pdf']), tree: T, folderName: 'x' });
+  assert.strictEqual(r.stats.partsBooks, 1);
+  assert.strictEqual(r.entries.find((e) => e.role === 'primary').title.trim(), 'דרך החיים');
+});
+
+// ---------------------------------------------------------------- מחברים (2.1.3)
+
+function treeWithAuthors(books) {
+  const t = tree(books);
+  const all = [];
+  (function walk(n) { n.books.forEach((b) => all.push(b)); n.categories.forEach(walk); })(t);
+  books.forEach((b, i) => { if (b.author) all[i].author = b.author; });
+  return t;
+}
+const TA = treeWithAuthors([
+  { title: 'שבת', cat: 'תלמוד בבלי/סדר מועד' },
+  { title: 'משנה ברורה', cat: 'הלכה/שולחן ערוך/מפרשים', author: 'רבי ישראל מאיר הכהן מראדין' },
+  { title: 'אור חדש', cat: 'הלכה/אחרונים', author: 'מחבר א' },
+  { title: 'אור חדש', cat: 'קבלה', author: 'מחבר ב' }
+]);
+const authorOf = (res, path) => {
+  const e = byPath(res).get(path);
+  const t = res.tables.find((x) => x.name === 'book_author');
+  const a = res.tables.find((x) => x.name === 'author');
+  const link = t.rows.find((r) => r.bookId === e.id);
+  return link ? a.rows.find((r) => r.id === link.authorId).name : null;
+};
+
+test('מחבר מתוך הקובץ: ספר יחיד, ספר אישי בכמה מהדורות, וספר בחלקים', () => {
+  const res = Cat.buildCatalog({
+    files: files(['הלכה/אחרונים/אהלי שם.pdf', 'הלכה/ספר [א].pdf', 'הלכה/ספר [ב].pdf', 'הלכה/קצות חלק א.pdf', 'הלכה/קצות חלק ב.pdf']),
+    tree: TA, folderName: 'x',
+    authors: { 'הלכה/אחרונים/אהלי שם.pdf': 'רבי שלמה גאנצפריד', 'הלכה/ספר [ב].pdf': 'מחבר הספר', 'הלכה/קצות חלק ב.pdf': 'בעל הקצות' }
+  });
+  assert.strictEqual(authorOf(res, 'הלכה/אחרונים/אהלי שם.pdf'), 'רבי שלמה גאנצפריד');
+  assert.strictEqual(authorOf(res, 'הלכה/ספר [א].pdf'), 'מחבר הספר');
+  assert.strictEqual(authorOf(res, 'הלכה/ספר [ב].pdf'), 'מחבר הספר');
+  assert.strictEqual(authorOf(res, 'הלכה/קצות חלק א.pdf'), 'בעל הקצות');
+  // מחבר אחד בטבלה, גם כשהוא שייך לכמה שורות
+  assert.strictEqual(res.tables.find((x) => x.name === 'author').rows.filter((r) => r.name === 'מחבר הספר').length, 1);
+});
+
+test('מחבר מאוצריא: גרסה של ספר אוצריא, ספר בשם זהה באותו מדור, ולא כשיש כמה מחברים או מדור אחר', () => {
+  const res = Cat.buildCatalog({
+    files: files(['הלכה/שולחן ערוך/מפרשים/משנה ברורה [עוז והדר].pdf', 'הלכה/אור חדש.pdf', 'מוסר/משנה ברורה.pdf', 'תלמוד בבלי/סדר מועד/שבת [וילנא].pdf']),
+    tree: TA, folderName: 'x', authors: {}
+  });
+  assert.strictEqual(authorOf(res, 'הלכה/שולחן ערוך/מפרשים/משנה ברורה [עוז והדר].pdf'), 'רבי ישראל מאיר הכהן מראדין');
+  assert.strictEqual(authorOf(res, 'הלכה/אור חדש.pdf'), 'מחבר א');
+  assert.strictEqual(authorOf(res, 'מוסר/משנה ברורה.pdf'), null);
+  assert.strictEqual(authorOf(res, 'תלמוד בבלי/סדר מועד/שבת [וילנא].pdf'), null);
+  // השם שבקובץ קודם לאוצריא
+  const own = Cat.buildCatalog({ files: files(['הלכה/אור חדש.pdf']), tree: TA, folderName: 'x', authors: { 'הלכה/אור חדש.pdf': 'מחבר אחר' } });
+  assert.strictEqual(authorOf(own, 'הלכה/אור חדש.pdf'), 'מחבר אחר');
+});
+
+test('טבלאות המחברים נכתבות למסד (author, book_author)', () => {
+  const res = Cat.buildCatalog({ files: files(['הלכה/אחרונים/אהלי שם.pdf']), tree: TA, folderName: 'x', authors: { 'הלכה/אחרונים/אהלי שם.pdf': 'רבי שלמה גאנצפריד' } });
+  const bytes = W.build(res.tables);
+  require('fs').writeFileSync('/tmp/authors-test.db', Buffer.from(bytes));
+  assert.ok(res.tables.some((t) => t.name === 'author') && res.tables.some((t) => t.name === 'book_author'));
 });
